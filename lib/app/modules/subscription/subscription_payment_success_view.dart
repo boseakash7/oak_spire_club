@@ -25,6 +25,8 @@ class SubscriptionPaymentSuccessView extends StatelessWidget {
     final succeeded =
         SubscriptionPaymentSuccessNavigation.isPaymentSuccessful();
 
+    final trial = succeeded && (receipt?.isTrial ?? false);
+
     return PopScope(
       canPop: false,
       child: Scaffold(
@@ -48,7 +50,7 @@ class SubscriptionPaymentSuccessView extends StatelessWidget {
                     const SizedBox(height: 20),
                     if (succeeded) ...[
                       Text(
-                        'Payment',
+                        trial ? 'Free trial' : 'Payment',
                         style: AppTextStyles.heading32Bold().copyWith(
                           fontSize: 28,
                           height: 1.05,
@@ -57,7 +59,7 @@ class SubscriptionPaymentSuccessView extends StatelessWidget {
                         textAlign: TextAlign.center,
                       ),
                       GradientText(
-                        'Successful!',
+                        trial ? 'Started!' : 'Successful!',
                         style: AppTextStyles.heading32Bold().copyWith(
                           fontSize: 28,
                           height: 1.05,
@@ -177,7 +179,7 @@ class _PaymentReceiptCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                'Payment receipt',
+                receipt.isTrial ? 'Subscription receipt' : 'Payment receipt',
                 style: GoogleFonts.roboto(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
@@ -199,7 +201,16 @@ class _PaymentReceiptCard extends StatelessWidget {
           const _ReceiptDivider(),
           const SizedBox(height: 14),
           _ReceiptRow(label: 'Plan', value: receipt.planTitle),
-          _ReceiptRow(label: 'Amount', value: receipt.formattedAmount),
+          _ReceiptRow(
+            label: receipt.isTrial ? 'Charged today' : 'Amount',
+            value: receipt.formattedChargedToday,
+          ),
+          if (receipt.isTrial)
+            _ReceiptRow(
+              label: 'First charge',
+              value:
+                  '${receipt.formattedAmount} on ${DateFormat('MMM d, y').format(receipt.firstChargeAt)}',
+            ),
           _ReceiptRow(
             label: 'Status',
             value: receipt.displayStatus,

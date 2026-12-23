@@ -16,6 +16,11 @@ class PlanPricing {
   /// A yearly price spread over twelve months.
   static double perMonth(double yearly) => yearly / 12;
 
+  /// A store price without the binary noise StoreKit's decimals pick up on the
+  /// way to a double (`49.989999999999995` → `49.99`). Three places, because
+  /// some currencies have them.
+  static double clean(double value) => (value * 1000).round() / 1000;
+
   /// `25` → `25`, `2.0833` → `2.08`.
   static String amount(double value) {
     final cents = (value * 100).round();

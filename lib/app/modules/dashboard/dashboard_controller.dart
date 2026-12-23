@@ -292,7 +292,8 @@ class DashboardController extends GetxController {
 
   /// The Premium card's button: the subscription screen.
   void openPremium() {
-    _logTap('home_premium_card', {'offer': premiumOffer.value != null});
+    // Firebase takes only strings and numbers as parameters.
+    _logTap('home_premium_card', {'offer': premiumOffer.value != null ? 1 : 0});
     Get.toNamed(AppRoutes.subscription);
   }
 
