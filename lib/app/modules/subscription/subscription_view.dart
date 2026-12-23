@@ -192,7 +192,8 @@ class _SubscriptionViewState extends State<SubscriptionView> {
           ? null
           : _appleProducts[offer.appleStoreId];
       if (offerProduct == null ||
-          (regular.amount != null && offerProduct.rawPrice >= regular.amount!)) {
+          (regular.amount != null &&
+              PlanPricing.clean(offerProduct.rawPrice) >= regular.amount!)) {
         return _PlanQuote(charge: regular);
       }
       return _PlanQuote(
@@ -209,7 +210,7 @@ class _SubscriptionViewState extends State<SubscriptionView> {
 
   static _PlanPrice _store(ProductDetails product) => _PlanPrice(
     label: product.price,
-    amount: product.rawPrice,
+    amount: PlanPricing.clean(product.rawPrice),
     symbol: product.currencySymbol,
   );
 
@@ -345,6 +346,7 @@ class _SubscriptionViewState extends State<SubscriptionView> {
           localOrderId: plan.id,
           razorpayOrderId: purchase.productID,
           razorpayPaymentId: purchaseId,
+          trialDays: _pendingTrialDays,
         ),
       );
     } on LimitExceededException {
@@ -532,6 +534,7 @@ class _SubscriptionViewState extends State<SubscriptionView> {
               ? verified.razorpayOrderId
               : pending.razorpayOrderId,
           razorpayPaymentId: verified.razorpayPaymentId,
+          trialDays: isPaid ? _pendingTrialDays : 0,
         ),
       );
     } on LimitExceededException {
