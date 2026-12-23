@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../core/analytics/app_analytics_controller.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/app_snackbar.dart';
@@ -102,6 +103,14 @@ class VerifyOtpController extends GetxController {
       if (isClosed) return;
       _resendTimer?.cancel();
       unfocusSafely();
+      // A code claimed on the website before sign-up is applied by the server
+      // as the email verifies, so a new account that comes back Premium here
+      // has just redeemed one.
+      if (user.isFreeUser) {
+        AppAnalyticsController.track(
+          (a) => a.logTrialStarted(method: 'coupon', source: 'web'),
+        );
+      }
       AuthNavigation.completeSession(user);
     } on ApiException catch (e) {
       if (!isClosed) isLoading.value = false;

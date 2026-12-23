@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../core/analytics/app_analytics_controller.dart';
 import '../../../core/analytics/meta_app_events.dart';
 import '../../../core/firebase/firebase_notification_topics.dart';
 import '../../../core/storage/app_storage.dart';
@@ -57,6 +58,7 @@ class SignUpController extends GetxController {
         password: passwordController.text,
       );
       MetaAppEvents.completedRegistration();
+      AppAnalyticsController.track((a) => a.logSignUp());
       await FirebaseNotificationTopics.syncNewRegistrationTopic();
       // Home opens on a welcome card that guides them to a first bottle.
       await AppStorage.setWelcomePending(user.id);

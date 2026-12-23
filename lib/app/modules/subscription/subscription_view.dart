@@ -9,6 +9,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:intl/intl.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
+import '../../core/analytics/app_analytics_controller.dart';
 import '../../core/analytics/meta_app_events.dart';
 import '../../core/animations/app_motion.dart';
 import '../../core/constants/app_assets.dart';
@@ -227,6 +228,42 @@ class _SubscriptionViewState extends State<SubscriptionView> {
   /// (a refreshed user has used the trial), so Meta gets StartTrial.
   int _pendingTrialDays = 0;
 
+  /// The plan of the last checkout, for the conversion events.
+  String _pendingPlanId = '';
+
+  /// A new subscription was confirmed: Meta's StartTrial / Subscribe and the
+  /// matching GA4 `trial_started` / `subscribe` (what Google Ads imports).
+  void _logSubscribed({
+    required String planId,
+    required String orderId,
+    double? price,
+    required String currency,
+  }) {
+    final trial = _pendingTrialDays > 0;
+    MetaAppEvents.subscribed(
+      trial: trial,
+      orderId: orderId,
+      price: price,
+      currency: currency,
+    );
+    AppAnalyticsController.track(
+      (a) => trial
+          ? a.logTrialStarted(
+              method: 'store_trial',
+              days: _pendingTrialDays,
+              planId: planId,
+              value: price,
+              currency: currency,
+            )
+          : a.logSubscribe(
+              planId: planId,
+              value: price,
+              currency: currency,
+              transactionId: orderId,
+            ),
+    );
+  }
+
   /// The App Store product's currency, else US dollars.
   String _storeCurrency(String? productId) {
     final code = productId == null
@@ -283,8 +320,8 @@ class _SubscriptionViewState extends State<SubscriptionView> {
       );
       // A restore re-confirms an old purchase; only a new one is a sale.
       if (purchase.status == PurchaseStatus.purchased) {
-        MetaAppEvents.subscribed(
-          trial: _pendingTrialDays > 0,
+        _logSubscribed(
+          planId: plan.id,
           orderId: purchaseId,
           price: _pendingChargeAmount ?? double.tryParse(plan.price),
           currency: _storeCurrency(purchase.productID),
@@ -458,8 +495,8 @@ class _SubscriptionViewState extends State<SubscriptionView> {
       );
       _pendingPayment = null;
       if (isPaid) {
-        MetaAppEvents.subscribed(
-          trial: _pendingTrialDays > 0,
+        _logSubscribed(
+          planId: _pendingPlanId,
           orderId: verified.localOrderId.trim().isNotEmpty
               ? verified.localOrderId
               : pending.localOrderId,
@@ -583,13 +620,22 @@ class _SubscriptionViewState extends State<SubscriptionView> {
     if (confirmed != true || !mounted) return;
     _pendingChargeAmount = quote.charge.amount;
     _pendingTrialDays = _trialDaysFor(plan);
+    _pendingPlanId = plan.id;
     final appleProductId = quote.offer?.appleStoreId ?? plan.appleStoreId;
+    final checkoutCurrency = _isIosCheckout
+        ? _storeCurrency(appleProductId)
+        : PaymentCurrency.usd;
     MetaAppEvents.initiatedCheckout(
       planId: plan.id,
       price: quote.charge.amount,
-      currency: _isIosCheckout
-          ? _storeCurrency(appleProductId)
-          : PaymentCurrency.usd,
+      currency: checkoutCurrency,
+    );
+    AppAnalyticsController.track(
+      (a) => a.logBeginCheckout(
+        planId: plan.id,
+        value: quote.charge.amount,
+        currency: checkoutCurrency,
+      ),
     );
 
     if (_isIosCheckout) {

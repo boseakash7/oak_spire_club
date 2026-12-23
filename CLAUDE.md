@@ -909,6 +909,36 @@ is enforced by the app only.
 `is_free == 0 && subscription_status != 'subscribed'`, with the cap read from the
 `collection_limits` row for user type `free`.
 
+**Premium coupons** (`database/2026-11-03_coupons.sql`) give free Premium without an app release: the
+app has no code field, so a code is claimed on the website's own page, `oakspireclub.com/claim/`
+(`oak-website/claim/index.html`, `assets/claim.js`, `assets/claim.css`; the homepage only links to it).
+- Tables `coupons` (code, `grant_days`, `max_uses` 0 = unlimited, `uses`, `expires_at`, `status`) and
+  `coupon_redemptions` (one row per email, `pending` until an account with that email exists, then
+  `applied`). `users.free_until` + `users.free_source = 'coupon'` mark a coupon grant.
+- Premium is still just `users.is_free = 1`, so no other check changes. `couponExpire` (cron, hourly)
+  sets `is_free` back to 0 for coupon grants past `free_until`; a manual grant (`free_until` NULL) and
+  anyone paying are never touched.
+- `coupon/start` (email + code: validates, mails a 6-digit code) and `coupon/claim` (email + code +
+  otp: redeems), both in `Api\Coupon`, routes in `Versions/v1.php`. The code lives in Redis
+  (`couponOtp#<email>`, 10 min, 5 tries), not `email_otp`, so it cannot clobber a sign-up code or verify
+  an account. Throttled: 1 code a minute per email, 20 an hour per IP.
+- `Coupon::redeem` takes the use with a guarded UPDATE (two claims for the last slot cannot both win),
+  then inserts the redemption (unique email). A claim with no account yet is applied by
+  `Auth::verifyOtp` through `Coupon::applyPending` (valid 60 days; never throws).
+- **Short links:** `oakspireclub.com/LAUNCH100` opens the claim page with the code applied. It is the
+  last route in `Versions/v1.php` (`'/(:string)' => 'Website::codeLink'`), so it only sees single-segment
+  paths nothing else took; it serves the claim page when the path is the code of a coupon (any status) and
+  is the usual 404 otherwise. The page then calls `coupon/info` (`code` -> `{code, days}`, or the one generic
+  message), so the pass can show the days before any email is typed. `/claim/?code=X` and the old
+  `/?code=X#claim` links (redirected by `script.js`) do the same. `coupon/info` and the `/CODE` route share a
+  look-up cap of 90 an hour per IP (`Api\Coupon::lookupAllowed`); a coupon that cannot be used shows the
+  generic message, so a link does not say why. Keep any new top-level page's route above that catch-all.
+- Admin: Members > Coupons (`/coupons`, `Coupons::index`): one shared code (`LAUNCH100`, capped) or a
+  batch of single-use codes, labels per code, enable/disable, recent claims.
+- The app picks up Premium at its next `user/get-by-id` (splash), so tell people to reopen it.
+- Run the migration before deploying the PHP: the coupon code reads `users.free_until`, and a missing
+  column would put a PHP notice in front of the JSON.
+
 **Everything serializes as strings.** `Configs/Database.php` sets
 `PDO::ATTR_STRINGIFY_FETCHES => true`, so every column — ints, decimals, timestamps — comes back
 as a string and lands in JSON quoted. That is why the app's models parse with
@@ -1000,6 +1030,7 @@ Registered in `Configs/Application.php` under `commands`, run as `php cli <name>
 | `marketIndexUpdate` | Brings every `market_indexes` row up to today in `market_index_values` (equal-weighted, chain-linked; `--rebuild` recomputes from `base_date`). Nightly after `priceUpdate`. |
 | `preCacheChart` | Computes `getOverallPriceTrendForEveryone` and **discards the result** — currently a no-op. |
 | `processRazorpayWebhooks` | Drains queued `razorpay_webhook_data` rows through `Package::processQueuedRazorpayWebhookRecord`. |
+| `couponExpire` | Ends coupon Premium past `users.free_until` (`is_free` back to 0). Runs hourly from the `price-cron` compose service (`.docker/php/price-cron.sh`), which also runs the nightly price chain. |
 
 **Push notifications** are sent from admin > Notifications (`Controllers/Notification.php`,
 `database/2026-10-08_notification_topics.sql`). The admin picks an **audience** (`Firebase::AUDIENCES`:
